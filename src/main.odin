@@ -25,14 +25,21 @@ limit_framerate :: proc(frame_start: u64, target_fps: u32 = DEFAULT_FPS) {
 
 App :: struct {
 	running: bool,
+	window_width: i32,
+	window_height: i32,
+	input: ^Input_State,
 	window: ^sdl.Window,
 	renderer: ^sdl.Renderer,
 	clay_memory: []u8,
-	window_width: i32,
-	window_height: i32,
-	// Input state
 	// Font resources
 	// Application-specific state
+}
+
+Test_Selection :: enum {
+	First,
+	Second,
+	Third,
+	Fourth,
 }
 
 error_handler :: proc "c" (errorData: clay.ErrorData) {
@@ -122,48 +129,130 @@ main :: proc() {
 	
 	running := true
 	input: Input_State
+	init_input(&input)
+	ui: UI_State
+	theme := dark_theme()
 	show_second_text := false
+	
+	test_selection := Test_Selection.Second
+	test_options := [4]Radio_Option(Test_Selection) {
+		{
+			id = clay.ID("TestRadioFirst"),
+			label = "First Option",
+			value = .First,
+		},
+		{
+			id = clay.ID("TestRadioSecond"),
+			label = "Second Option",
+			value = .Second,
+			disabled = true,
+		},
+		{
+			id = clay.ID("TestRadioThird"),
+			label = "Third Option",
+			value = .Third,
+		},
+		{
+			id = clay.ID("TestRadioDisabled"),
+			label = "Disabled Option",
+			value = .Fourth,
+			disabled = true,
+		},
+	}
+	
+	integer_test_options := [3]Radio_Option(int) {
+		{
+			id = clay.ID("TestRadioOne"),
+			label = "Option One",
+			value = 1,
+		},
+		{
+			id = clay.ID("TestRadioTwo"),
+			label = "Option Two",
+			value = 2,
+		},
+		{	
+			id = clay.ID("TestRadioThree"),
+			label = "Option Three",
+			value = 3,
+		},	
+	}
+	integer_test_value := 0
+	
 	for running {
 		frame_start := sdl.GetTicksNS()
 		delta_time := f32(f64(frame_start - previous_time) / NS_PER_SECOND,)
 		previous_time = frame_start
 		
+		begin_input_frame(&input)
 		event: sdl.Event
-		mouse_wheel: clay.Vector2
 		
 		for sdl.PollEvent(&event) {
+			process_input_event(&input, &event)
+			
 			#partial switch event.type {
 			case .QUIT:
 				running = false
+			
 			case .WINDOW_RESIZED:
 				w, h: i32
 				sdl.GetWindowSize(window, &w, &h)
 				clay.SetLayoutDimensions({f32(w), f32(h)})
-			case .MOUSE_WHEEL:
-				mouse_wheel = {event.wheel.x, event.wheel.y}
+				
 			}
 		}
 		
-		update_input(&input)
+		if !running do break
+		
 		clay.SetPointerState(
 			{input.mouse_x, input.mouse_y},
 			input.mouse_down,
 		)
 		
+		clay.UpdateScrollContainers(
+			true,
+			{input.scroll_x, input.scroll_y},
+			delta_time,
+		)
+		
+		ui_context := UI_Context {
+			state = &ui,
+			input = &input,
+			theme = &theme,
+		}
+		
+		begin_ui_frame(&ui_context)
 		clay.BeginLayout()
+		
 		if clay.UI(clay.ID("Root"))({
 			layout = {
 				sizing = {width = clay.SizingGrow({}), height = clay.SizingGrow({})},
 				layoutDirection = .TopToBottom,
-				padding = clay.PaddingAll(16),
-				childGap = 16,
+				padding = clay.PaddingAll(theme.spacing.md),
+				childGap = theme.spacing.md,
 			},
-			backgroundColor = {30, 30, 46, 255},
+			backgroundColor = theme.colors.background,
 		}) {
 			label := "Hide text box" if show_second_text else "Show text box"
 				
-			if button(clay.ID("ToggleText"), label, &input) {
-				show_second_text = ! show_second_text
+			if button(clay.ID("ToggleText"), label, &ui_context) {
+				show_second_text = !show_second_text
+			}
+			
+			if checkbox(clay.ID("ShowSecondText"), "Show second text box", &show_second_text, &ui_context) {
+				fmt.println("Show second text:", show_second_text)
+			}
+			
+			if toggle_switch(clay.ID("ToggleSwitch"), "Show second text box", &show_second_text, &ui_context) {
+				fmt.println("Show second text:", show_second_text)
+			}
+			
+			if radio_group(clay.ID("TestRadioGroup"), test_options[:], &test_selection, &ui_context) {
+				fmt.println("Selection changed:", test_selection)
+			}
+			
+			if radio_group(clay.ID("TestIntRadioGroup"), integer_test_options[:], &integer_test_value, &ui_context) {
+				fmt.println("Integer Selection changed:", integer_test_value)
 			}
 			
 			if clay.UI(clay.ID("TextRow"))({
@@ -206,6 +295,7 @@ main :: proc() {
 			}
 		}
 		render_commands := clay.EndLayout(delta_time)
+		end_ui_frame(&ui_context)
 		
 		sdl.SetRenderDrawColor(renderer, 0, 0, 0, 255)
 		sdl.RenderClear(renderer)

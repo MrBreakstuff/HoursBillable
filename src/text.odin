@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:math"
 import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 import clay "libs:clay"
@@ -171,7 +172,7 @@ render_text :: proc(
 		u8(clamp(color.a, 0, 255)),
 	) { return }
 	
-	ttf.DrawRendererText(text, box.x, box.y)
+	ttf.DrawRendererText(text, math.round(box.x), math.round(box.y))
 }
 
 ui_text_static :: proc(
