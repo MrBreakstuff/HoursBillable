@@ -50,7 +50,7 @@ button :: proc(
 	interaction := interact(ui_context, id, disabled)
 	
 	background := control_base_color(theme, interaction, disabled)
-	foreground := theme.colors.text_disabled if disabled else theme.colors.text
+	foreground := control_text_color(theme, disabled)
 	
 	if clay.UI(id)({
 		layout = {
@@ -165,7 +165,7 @@ toggle_switch :: proc(
 	if changed do is_toggled^ = !is_toggled^
 	
 	background := control_base_color(theme, interaction, disabled)
-	foreground := theme.colors.text if disabled else theme.colors.text
+	foreground := control_text_color(theme, disabled)
 	thumb_color := control_accent_color(theme, interaction, disabled, is_toggled^)
 	thumb_size := dimensions.toggle_height - 2 * f32(dimensions.toggle_padding)
 	

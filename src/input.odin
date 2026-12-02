@@ -19,12 +19,12 @@ Input_State :: struct {
 	scroll_y: f32,
 }
 
-init_input :: proc(input: ^Input_State) {
+init_input :: proc(input: ^Input_State, window: ^sdl.Window) {
 	input^ = {}
-	input.window_focused = true
+	flags := sdl.GetWindowFlags(window)
+	input.window_focused = .INPUT_FOCUS in flags
 	
-	buttons := sdl.GetMouseState(&input.mouse_x, &input.mouse_y)
-	input.mouse_down = .LEFT in buttons
+	_ = sdl.GetMouseState(&input.mouse_x, &input.mouse_y)
 }
 
 begin_input_frame :: proc(input: ^Input_State) {

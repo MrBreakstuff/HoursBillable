@@ -72,9 +72,10 @@ interact :: proc (
 	result.focused = state.has_focus && state.focused_id == id.id
 	
 	if result.hovered && input.mouse_pressed &&
-	   !input.mouse_cancelled && !state.has_active {
+	   !state.press_consumed && !state.has_active {
 			state.active_id = id.id
 			state.has_active = true
+			state.press_consumed = true
 			
 			result.pressed = true
 	}
@@ -82,8 +83,11 @@ interact :: proc (
 	result.active = state.has_active && state.active_id == id.id
 	
 	if result.active && input.mouse_released && !state.release_consumed {
+		state.release_consumed = true
+		
 		result.released = true
 		result.clicked = result.hovered
+		
 		state.has_active = false
 		state.active_id = 0
 		
