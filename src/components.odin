@@ -2,7 +2,7 @@ package main
 
 import clay "libs:clay"
 
-control_background :: proc(
+control_base_color :: proc(
 	theme: ^Theme,
 	interaction: Interaction_State,
 	disabled: bool = false,
@@ -10,7 +10,7 @@ control_background :: proc(
 ) -> clay.Color {
 	colors := &theme.colors
 	
-	if disabled do return colors.control_disabled
+	if disabled do return colors.control_base_disabled
 	if selected {
 		if interaction.active && interaction.hovered do return colors.primary_active
 		if interaction.hovered do return colors.primary_hovered
@@ -18,10 +18,26 @@ control_background :: proc(
 		return colors.primary
 	}
 	
-	if interaction.active && interaction.hovered do return colors.control_active
-	if interaction.hovered do return colors.control_hovered
+	if interaction.active && interaction.hovered do return colors.control_base_active
+	if interaction.hovered do return colors.control_base_hovered
 	
-	return colors.control
+	return colors.control_base
+}
+
+control_accent_color :: proc(
+	theme: ^Theme,
+	interaction: Interaction_State,
+	disabled: bool = false,
+	selected: bool = true,
+) -> clay.Color {
+	colors := &theme.colors
+	
+	if disabled do return colors.control_accent_disabled
+	if !selected do return colors.control_accent_unselected
+	if interaction.active && interaction.hovered do return colors.control_accent_active
+	if interaction.hovered do return colors.control_accent_hovered
+	
+	return colors.control_accent
 }
 
 button :: proc(
@@ -33,7 +49,7 @@ button :: proc(
 	theme := ui_context.theme
 	interaction := interact(ui_context, id, disabled)
 	
-	background := control_background(theme, interaction, disabled)
+	background := control_base_color(theme, interaction, disabled)
 	foreground := theme.colors.text_disabled if disabled else theme.colors.text
 	
 	if clay.UI(id)({
@@ -54,25 +70,56 @@ button :: proc(
 	return interaction.clicked
 }
 
-checkbox :: proc(
+selection_indicator :: proc(
+	theme: ^Theme,
+	interaction: Interaction_State,
+	selected: bool,
+	disabled: bool,
+	circular: bool,
+) {
+	size := theme.dimensions.radio_size if circular else theme.dimensions.checkbox_size
+	inner_size := size * 0.6
+	outer_radius := size / 2 if circular else theme.dimensions.small_corner_radius
+	inner_radius := inner_size / 2 if circular else theme.dimensions.small_corner_radius / 2
+	background := control_base_color(theme, interaction, disabled)
+	foreground := control_accent_color(theme, interaction, disabled, selected)
+	
+	if clay.UI()({
+		layout = {
+			sizing = {
+				width = clay.SizingFixed(size),
+				height = clay.SizingFixed(size),
+			},
+			childAlignment = { x = .Center, y = .Center },
+		},
+		backgroundColor = background,
+		cornerRadius = clay.CornerRadiusAll(outer_radius),
+	}) {
+		if selected {
+			if clay.UI() ({
+				layout = {
+					sizing = {
+						width = clay.SizingFixed(inner_size),
+						height = clay.SizingFixed(inner_size),
+					},
+				},
+				backgroundColor = foreground,
+				cornerRadius = clay.CornerRadiusAll(inner_radius),
+			}) {}
+		}
+	}
+}
+
+selection_row :: proc(
 	id: clay.ElementId,
 	label: string,
-	is_checked: ^bool,
-	ui_context: ^UI_Context,
-	disabled: bool = false,
-) -> bool {
-	theme := ui_context.theme
-	interaction := interact(ui_context, id, disabled)
-	changed := interaction.clicked
-	
-	if changed do is_checked^ = !is_checked^
-	
-	background := control_background(theme, interaction, disabled, is_checked^)
-	foreground := theme.colors.text_disabled if disabled else theme.colors.text
-	indicator_color := theme.colors.text_disabled if disabled else theme.colors.text_on_primary
-	indicator_size := theme.dimensions.checkbox_size
-		
-	if clay.UI(id)({
+	theme: ^Theme,
+	interaction: Interaction_State,
+	selected: bool,
+	disabled: bool,
+	circular: bool,
+) {
+	if clay.UI(id) ({
 		layout = {
 			sizing = { height = clay.SizingFixed(theme.dimensions.control_height) },
 			layoutDirection = .LeftToRight,
@@ -80,35 +127,28 @@ checkbox :: proc(
 			childGap = theme.spacing.sm,
 		},
 	}) {
-		if clay.UI()({
-			layout = {
-				sizing = {
-					width = clay.SizingFixed(indicator_size),
-					height = clay.SizingFixed(indicator_size),
-				},
-				childAlignment = { x = .Center, y = .Center },
-			},
-			backgroundColor = background,
-			cornerRadius = clay.CornerRadiusAll(theme.dimensions.small_corner_radius),
-		}) {
-			if is_checked^ {
-				if clay.UI() ({
-					layout = {
-						sizing = {
-							width = clay.SizingFixed(indicator_size * 0.5),
-							height = clay.SizingFixed(indicator_size * 0.5),
-						},
-					},
-					backgroundColor = indicator_color,
-					cornerRadius = clay.CornerRadiusAll(2),
-				}) {}
-			}
-		}
-		
-		ui_text(label, theme.typography.body, foreground)
+		selection_indicator(theme, interaction, selected, disabled, circular)
+		ui_text(label, theme.typography.body, control_text_color(theme, disabled))
 	}
+}
+
+control_text_color :: proc(theme: ^Theme, disabled: bool) -> clay.Color {
+	return theme.colors.text_disabled if disabled else theme.colors.text
+}
+
+checkbox :: proc(
+	id: clay.ElementId,
+	label: string,
+	is_checked: ^bool,
+	ui_context: ^UI_Context,
+	disabled: bool = false,
+) -> bool {
+	interaction := interact(ui_context, id, disabled)
+	if interaction.clicked do is_checked^ = !is_checked^
 	
-	return changed
+	selection_row(id, label, ui_context.theme, interaction, is_checked^, disabled, false)
+	
+	return interaction.clicked
 }
 
 toggle_switch :: proc(
@@ -124,17 +164,9 @@ toggle_switch :: proc(
 	changed := interaction.clicked
 	if changed do is_toggled^ = !is_toggled^
 	
-	background := control_background(theme, interaction, disabled, is_toggled^)
-	foreground := theme.colors.text
-	thumb_color := theme.colors.text
-	
-	if disabled {
-		foreground = theme.colors.text_disabled
-		thumb_color = theme.colors.text_disabled
-	} else if is_toggled^ {
-		thumb_color = theme.colors.text_on_primary
-	}
-	
+	background := control_base_color(theme, interaction, disabled)
+	foreground := theme.colors.text if disabled else theme.colors.text
+	thumb_color := control_accent_color(theme, interaction, disabled, is_toggled^)
 	thumb_size := dimensions.toggle_height - 2 * f32(dimensions.toggle_padding)
 	
 	if clay.UI(id)({
@@ -158,10 +190,15 @@ toggle_switch :: proc(
 				},
 			},
 			backgroundColor = background,
-			cornerRadius = clay.CornerRadiusAll(dimensions.toggle_height /2),
+			cornerRadius = clay.CornerRadiusAll(dimensions.toggle_height / 2),
 		}) {
 			if clay.UI() ({
-				layout = { sizing = { width = clay.SizingFixed(thumb_size), height = clay.SizingFixed(thumb_size) } },
+				layout = {
+					sizing = {
+						width = clay.SizingFixed(thumb_size),
+						height = clay.SizingFixed(thumb_size),
+					},
+				},
 				backgroundColor = thumb_color,
 				cornerRadius = clay.CornerRadiusAll(thumb_size / 2),
 			}) {}
@@ -177,64 +214,16 @@ radio_button :: proc(
 	id: clay.ElementId,
 	label: string,
 	current_value: ^$T,
-	previous_value: T,
+	option_value: T,
 	ui_context: ^UI_Context,
 	disabled: bool = false,
 ) -> bool {
-	theme := ui_context.theme
 	interaction := interact(ui_context, id, disabled)
-	changed := false
+	changed := interaction.clicked && current_value^ != option_value
+	if changed do current_value^ = option_value
+	selected := current_value^ == option_value
 	
-	if interaction.clicked && current_value^ != previous_value {
-		current_value^ = previous_value
-		changed = true
-	}
-	
-	is_selected := current_value^ == previous_value
-	
-	background := control_background(theme, interaction, disabled, is_selected)
-	foreground := theme.colors.text_disabled if disabled else theme.colors.text
-	indicator_color := theme.colors.text_disabled if disabled else theme.colors.text_on_primary
-	
-	indicator_size := theme.dimensions.radio_size
-	inner_size := indicator_size * 0.5
-	
-	if clay.UI(id) ({
-		layout = {
-			sizing = { height = clay.SizingFixed(theme.dimensions.control_height) },
-			layoutDirection = .LeftToRight,
-			childAlignment = { y = .Center },
-			childGap = theme.spacing.sm,
-		},
-	}) {
-		if clay.UI() ({
-			layout = {
-				sizing = {
-					width = clay.SizingFixed(indicator_size),
-					height = clay.SizingFixed(indicator_size),
-				},
-				childAlignment = { x = .Center, y = .Center },
-			},
-			backgroundColor = background,
-			cornerRadius = clay.CornerRadiusAll(indicator_size / 2),
-		}) {
-			if is_selected {
-				if clay.UI() ({
-					layout = {
-						sizing = {
-							width = clay.SizingFixed(indicator_size),
-							height = clay.SizingFixed(indicator_size),
-						},
-					},
-					backgroundColor = indicator_color,
-					cornerRadius = clay.CornerRadiusAll(inner_size / 2),
-				}) {}
-			}
-		}
-		
-		ui_text(label, theme.typography.body, foreground)
-	}
-	
+	selection_row(id, label, ui_context.theme, interaction, selected, disabled, true)
 	return changed
 }
 
@@ -274,6 +263,39 @@ radio_group :: proc(
 			)
 			
 			if option_changed do changed = true
+		}
+	}
+	
+	return changed
+}
+
+Checkbox_Option :: struct {
+	id: clay.ElementId,
+	label: string,
+	is_checked: ^bool,
+	disabled: bool,
+}
+
+checkbox_group :: proc(
+	id: clay.ElementId,
+	options: []Checkbox_Option,
+	ui_context: ^UI_Context,
+	disabled: bool = false,
+	horizontal: bool = false,
+) -> bool {
+	theme := ui_context.theme
+	changed := false
+	
+	if clay.UI(id) ({
+		layout = {
+			layoutDirection = .LeftToRight if horizontal else .TopToBottom,
+			childGap = theme.spacing.md if horizontal else theme.spacing.xs,
+		},
+	}) {
+		for option in options {
+			if checkbox(option.id, option.label, option.is_checked, ui_context, disabled || option.disabled) {
+				changed = true
+			}
 		}
 	}
 	

@@ -42,6 +42,13 @@ Test_Selection :: enum {
 	Fourth,
 }
 
+test_checkbox_values := [4]bool{
+    true,
+	false,
+	true,
+	true,
+}
+
 error_handler :: proc "c" (errorData: clay.ErrorData) {
 	context = runtime.default_context()
 	fmt.eprintln(errorData)
@@ -179,6 +186,30 @@ main :: proc() {
 	}
 	integer_test_value := 0
 	
+	test_checkbox_options := [4]Checkbox_Option {
+	{
+		id = clay.ID("TestCheckFirst"),
+		label = "First checkbox",
+		is_checked = &test_checkbox_values[0],
+	},
+    {
+        id = clay.ID("TestCheckSecond"),
+        label = "Second checkbox",
+        is_checked = &test_checkbox_values[1],
+    },
+    {
+        id = clay.ID("TestCheckThird"),
+        label = "Third checkbox",
+        is_checked = &test_checkbox_values[2],
+    },
+    {
+        id = clay.ID("TestCheckFourth"),
+        label = "Disabled checkbox",
+        is_checked = &test_checkbox_values[3],
+        disabled = true,
+    },
+}	
+	
 	for running {
 		frame_start := sdl.GetTicksNS()
 		delta_time := f32(f64(frame_start - previous_time) / NS_PER_SECOND,)
@@ -253,6 +284,10 @@ main :: proc() {
 			
 			if radio_group(clay.ID("TestIntRadioGroup"), integer_test_options[:], &integer_test_value, &ui_context) {
 				fmt.println("Integer Selection changed:", integer_test_value)
+			}
+			
+			if checkbox_group(clay.ID("TestCheckboxGroup"), test_checkbox_options[:], &ui_context, horizontal = true) {
+				fmt.println("Checkbox values changed:", test_checkbox_values)
 			}
 			
 			if clay.UI(clay.ID("TextRow"))({

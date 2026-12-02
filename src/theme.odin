@@ -6,15 +6,21 @@ Theme_Colors :: struct {
 	background: clay.Color,
 	surface: clay.Color,
 	
-	control: clay.Color,
-	control_hovered: clay.Color,
-	control_active: clay.Color,
-	control_disabled: clay.Color,
+	control_base: clay.Color,
+	control_base_hovered: clay.Color,
+	control_base_active: clay.Color,
+	control_base_disabled: clay.Color,
 	
 	text: clay.Color,
 	text_muted: clay.Color,
 	text_disabled: clay.Color,
 	text_on_primary: clay.Color,
+	
+	control_accent: clay.Color,
+	control_accent_hovered: clay.Color,
+	control_accent_active: clay.Color,
+	control_accent_disabled: clay.Color,
+	control_accent_unselected: clay.Color,
 	
 	primary: clay.Color,
 	primary_hovered: clay.Color,
@@ -76,15 +82,21 @@ dark_theme :: proc() -> Theme {
             background       = {30, 30, 46, 255},
             surface          = {49, 50, 68, 255},
 
-            control          = {69, 71, 90, 255},
-            control_hovered  = {88, 91, 112, 255},
-            control_active   = {49, 50, 68, 255},
-            control_disabled = {49, 50, 68, 255},
+            control_base          = {69, 71, 90, 255},
+            control_base_hovered  = {88, 91, 112, 255},
+            control_base_active   = {49, 50, 68, 255},
+            control_base_disabled = {49, 50, 68, 255},
 
             text             = {205, 214, 244, 255},
             text_muted       = {166, 173, 200, 255},
             text_disabled    = {108, 112, 134, 255},
             text_on_primary  = {30, 30, 46, 255},
+
+			control_accent		= {137, 180, 250, 255},
+			control_accent_hovered = {160, 195, 255, 255},
+			control_accent_active = {110, 150, 220, 255},
+			control_accent_disabled = {108, 112, 134, 255},
+			control_accent_unselected = {166, 173, 200, 255},
 
             primary          = {137, 180, 250, 255},
             primary_hovered  = {160, 195, 255, 255},
