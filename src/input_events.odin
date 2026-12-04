@@ -2,8 +2,11 @@ package main
 
 Key :: distinct u32
 
-KEY_Q :: Key(0x71)
-KEY_T :: Key(0x74)
+KEY_Q      :: Key(0x71)
+KEY_T      :: Key(0x74)
+KEY_TAB    :: Key(0x09)
+KEY_RETURN :: Key(0x0D)
+KEY_SPACE  :: Key(0x20)
 
 Modifier :: enum u8 {
 	Ctrl,

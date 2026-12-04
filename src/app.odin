@@ -204,7 +204,17 @@ app_dispatch_events :: proc(app: ^App) {
     if !ok do break
 
     command, found := dispatch_input_event(&app.events.state, event, bindings[:])
-    if found do execute_command(app, command)
+    if found {
+      execute_command(app, command)
+    } else {
+      switch data in event {
+      case Focus_Event:
+        dispatch_ui_event(&app.ui, event)
+
+      case Key_Event:
+        if app.events.state.window_focused do dispatch_ui_event(&app.ui, event)
+      }
+    }
   }
 }
 

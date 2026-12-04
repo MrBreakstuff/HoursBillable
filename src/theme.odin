@@ -52,11 +52,13 @@ Theme_Dimensions :: struct {
 	toggle_width: f32,
 	toggle_height: f32,
 	toggle_padding: u16,
+  
 	
 	corner_radius: f32,
 	small_corner_radius: f32,
 	
 	border_width: u16,
+  focus_width: u16,
 }
 
 Theme_Typography :: struct {
@@ -133,6 +135,7 @@ dark_theme :: proc() -> Theme {
             small_corner_radius = 4,
 
             border_width        = 1,
+            focus_width         = 2,
         },
 
         typography = {

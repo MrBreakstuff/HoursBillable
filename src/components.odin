@@ -47,10 +47,11 @@ button :: proc(
 	disabled: bool = false
 ) -> bool {
 	theme := ui_context.theme
-	interaction := interact(ui_context, id, disabled)
+	interaction := interact(ui_context, id, disabled, enter_activates = true)
 	
 	background := control_base_color(theme, interaction, disabled)
 	foreground := control_text_color(theme, disabled)
+  focus_width := theme.dimensions.focus_width if interaction.focused else 0
 	
 	if clay.UI(id)({
 		layout = {
@@ -63,11 +64,15 @@ button :: proc(
 		},
 		backgroundColor = background,
 		cornerRadius = clay.CornerRadiusAll(theme.dimensions.corner_radius),
+    border = {
+      color = theme.colors.focus,
+      width = clay.BorderAll(focus_width),
+    },
 	}) {
 		ui_text(label, theme.typography.button, foreground)
 	}
 	
-	return interaction.clicked
+	return interaction.activated
 }
 
 selection_indicator :: proc(
@@ -83,6 +88,7 @@ selection_indicator :: proc(
 	inner_radius := inner_size / 2 if circular else theme.dimensions.small_corner_radius / 2
 	background := control_base_color(theme, interaction, disabled)
 	foreground := control_accent_color(theme, interaction, disabled, selected)
+  focus_width := theme.dimensions.focus_width if interaction.focused else 0
 	
 	if clay.UI()({
 		layout = {
@@ -94,6 +100,10 @@ selection_indicator :: proc(
 		},
 		backgroundColor = background,
 		cornerRadius = clay.CornerRadiusAll(outer_radius),
+    border = {
+      color = theme.colors.focus,
+      width = clay.BorderAll(focus_width),
+    },
 	}) {
 		if selected {
 			if clay.UI() ({
@@ -144,11 +154,11 @@ checkbox :: proc(
 	disabled: bool = false,
 ) -> bool {
 	interaction := interact(ui_context, id, disabled)
-	if interaction.clicked do is_checked^ = !is_checked^
+	if interaction.activated do is_checked^ = !is_checked^
 	
 	selection_row(id, label, ui_context.theme, interaction, is_checked^, disabled, false)
 	
-	return interaction.clicked
+	return interaction.activated
 }
 
 toggle_switch :: proc(
@@ -161,13 +171,14 @@ toggle_switch :: proc(
 	theme := ui_context.theme
 	dimensions := &theme.dimensions
 	interaction := interact(ui_context, id, disabled)
-	changed := interaction.clicked
+	changed := interaction.activated
 	if changed do is_toggled^ = !is_toggled^
 	
 	background := control_base_color(theme, interaction, disabled)
 	foreground := control_text_color(theme, disabled)
 	thumb_color := control_accent_color(theme, interaction, disabled, is_toggled^)
 	thumb_size := dimensions.toggle_height - 2 * f32(dimensions.toggle_padding)
+  focus_width := dimensions.focus_width if interaction.focused else 0
 	
 	if clay.UI(id)({
 		layout = {
@@ -191,6 +202,10 @@ toggle_switch :: proc(
 			},
 			backgroundColor = background,
 			cornerRadius = clay.CornerRadiusAll(dimensions.toggle_height / 2),
+      border = {
+        color = theme.colors.focus,
+        width = clay.BorderAll(focus_width),
+      },
 		}) {
 			if clay.UI() ({
 				layout = {
@@ -219,7 +234,7 @@ radio_button :: proc(
 	disabled: bool = false,
 ) -> bool {
 	interaction := interact(ui_context, id, disabled)
-	changed := interaction.clicked && current_value^ != option_value
+	changed := interaction.activated && current_value^ != option_value
 	if changed do current_value^ = option_value
 	selected := current_value^ == option_value
 	
