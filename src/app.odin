@@ -41,10 +41,13 @@ Platform_State :: struct {
 }
 
 App :: struct {
-	running: bool,
 	frame: Frame_State,
 	input: Input_State,
 	ui: UI_State,
+	running: bool,
+
+  events: Event_System,
+
 	platform: Platform_State,
 	text: Text_System,
 	theme: Theme,
@@ -128,6 +131,7 @@ app_init :: proc(app: ^App) -> bool {
 	app.frame.previous = sdl.GetTicksNS()
 	app.frame.target_fps = DEFAULT_FPS
 	init_input(&app.input, platform.window)
+  app.events.state.window_focused = app.input.window_focused
 	app.theme = dark_theme()
 	init_demo(&app.demo)
 	app.running = true
@@ -153,22 +157,55 @@ app_begin_frame :: proc(app: ^App) {
 }
 
 app_process_events :: proc(app: ^App) {
-	platform := &app.platform
-	event: sdl.Event
-	for sdl.PollEvent(&event) {
-		process_input_event(&app.input, &event)
-		#partial switch event.type {
-		case .QUIT:
-			app.running = false
-		case .WINDOW_RESIZED:
-			w, h: i32
-			if sdl.GetWindowSize(platform.window, &w, &h) {
-				platform.window_width = w
-				platform.window_height = h
-				clay.SetLayoutDimensions({f32(w), f32(h)})
-			}
-		}
-	}
+  platform := &app.platform
+  event: sdl.Event
+
+  for app.running && sdl.PollEvent(&event) {
+    process_input_event(&app.input, &event)
+    translated, supported := translate_input_event(&event)
+
+    if supported {
+      if !ring_push(&app.events.queue, translated) {
+        app_dispatch_events(app)
+        if !app.running do break
+        
+        if !ring_push(&app.events.queue, translated) {
+          fmt.eprintln("Unable to enqueue input event")
+          app.running = false
+          break
+        }
+      }
+    }
+
+    #partial switch event.type {
+    case .QUIT:
+      app_dispatch_events(app)
+      if app.running do execute_command(app, .Request_Quit)
+
+    case .WINDOW_RESIZED:
+      w, h: i32
+
+      if sdl.GetWindowSize(platform.window, &w, &h) {
+        platform.window_width = w
+        platform.window_height = h
+        clay.SetLayoutDimensions({f32(w), f32(h)})
+      }
+    }
+  }
+
+  app_dispatch_events(app)
+}
+
+app_dispatch_events :: proc(app: ^App) {
+  bindings := SHORTCUT_BINDINGS
+
+  for app.running {
+    event, ok := ring_pop(&app.events.queue)
+    if !ok do break
+
+    command, found := dispatch_input_event(&app.events.state, event, bindings[:])
+    if found do execute_command(app, command)
+  }
 }
 
 app_update :: proc(app: ^App) {
@@ -183,11 +220,14 @@ app_layout :: proc(app: ^App) -> clay.ClayArray(clay.RenderCommand) {
 		input = &app.input,
 		theme = &app.theme,
 	}
+
 	begin_ui_frame(&ui_context)
 	clay.BeginLayout()
-	demo_layout(&app.demo, &ui_context)
+	result := demo_layout(&app.demo, &ui_context)
 	commands := clay.EndLayout(app.frame.delta_time)
 	end_ui_frame(&ui_context)
+
+  if result.has_command do execute_command(app, result.command)
 	
 	return commands
 }

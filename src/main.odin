@@ -10,6 +10,7 @@ main :: proc() {
 		
 		app_update(&app)
 		commands := app_layout(&app)
+		if !app.running do break
 		app_render(&app, &commands)
 		app_end_frame(&app)
 	}

@@ -17,6 +17,10 @@ Demo_State :: struct {
     test_checkbox_values: [4]bool,
 }
 
+Demo_Result :: struct {
+    command: Command_ID,
+    has_command: bool,
+}
 init_demo :: proc(demo: ^Demo_State) {
     demo^ = Demo_State {
         test_selection = .Second,
@@ -24,9 +28,11 @@ init_demo :: proc(demo: ^Demo_State) {
     }
 }
 
-demo_layout :: proc(demo: ^Demo_State, ui_context: ^UI_Context) {
-    theme := ui_context.theme
-    // Descriptors are temporary; checkbox pointers borrow demo-owned values.
+demo_layout :: proc(demo: ^Demo_State, ui_context: ^UI_Context) -> Demo_Result {
+  result: Demo_Result
+  theme := ui_context.theme
+
+  // Descriptors are temporary; checkbox pointers borrow demo-owned values.
 	test_options := [4]Radio_Option(Test_Selection) {
 		{
 			id = clay.ID("TestRadioFirst"),
@@ -105,9 +111,15 @@ demo_layout :: proc(demo: ^Demo_State, ui_context: ^UI_Context) {
 		backgroundColor = theme.colors.background,
 	}) {
 		label := "Hide text box" if demo.show_second_text else "Show text box"
+
+    if button(clay.ID("ExitApplication"), "Exit application", ui_context) {
+      result.command = .Request_Quit
+      result.has_command = true
+    }
 			
 		if button(clay.ID("ToggleText"), label, ui_context) {
-			demo.show_second_text = !demo.show_second_text
+      result.command = .Toggle_Text
+      result.has_command = true
 		}
 		
 		if checkbox(clay.ID("ShowSecondText"), "Show second text box", &demo.show_second_text, ui_context) {
@@ -169,4 +181,6 @@ demo_layout :: proc(demo: ^Demo_State, ui_context: ^UI_Context) {
 			}
 		}
 	}
+
+  return result
 }
