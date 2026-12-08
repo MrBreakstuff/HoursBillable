@@ -56,8 +56,8 @@ button :: proc(
 	if clay.UI(id)({
 		layout = {
 			sizing = {
-				width = clay.SizingFixed(theme.dimensions.button_width),
-				height = clay.SizingFixed(theme.dimensions.control_height),
+				width = clay.SizingFit({min = theme.dimensions.button_width}),
+				height = clay.SizingFit({min = theme.dimensions.control_height}),
 			},
 			childAlignment = { x = .Center, y = .Center },
 			padding = clay.PaddingAll(theme.spacing.sm),
@@ -315,4 +315,74 @@ checkbox_group :: proc(
 	}
 	
 	return changed
+}
+
+text_input :: proc(
+  id: clay.ElementId,
+  buffer: ^Text_Buffer($N),
+  placeholder: string,
+  ui_context: ^UI_Context,
+  disabled: bool = false,
+) {
+  theme := ui_context.theme
+  interaction := interact(ui_context, id, disabled, text_buffer = buffer.data[:],
+                                                    text_length = &buffer.length)
+
+  value := text_input_value(buffer)
+  editor := &ui_context.state.editor
+
+  editing := interaction.focused && editor.length == &buffer.length
+
+  background := theme.colors.control_base_disabled if disabled else theme.colors.surface
+  foreground := control_text_color(theme, disabled)
+  
+  border_color := theme.colors.border
+  border_width := theme.dimensions.border_width
+
+  if interaction.focused {
+    border_color = theme.colors.focus
+    border_width = theme.dimensions.focus_width
+  } 
+
+  if clay.UI(id)({
+    layout = {
+      sizing = {
+        width = clay.SizingFit({min = 320}),
+        height = clay.SizingFit({min = theme.dimensions.control_height}),
+      },
+      layoutDirection = .LeftToRight,
+      childAlignment = {y = .Center},
+      padding = clay.PaddingAll(theme.spacing.sm),
+    },
+    backgroundColor = background,
+    cornerRadius = clay.CornerRadiusAll(theme.dimensions.corner_radius),
+    border = {
+      color = border_color,
+      width = clay.BorderAll(border_width),
+    },
+  }) {
+    if editing {
+      if editor.cursor > 0 {
+        ui_text_dynamic(value[:editor.cursor], theme.typography.body)
+      }
+
+      if clay.UI()({
+        layout = {
+          sizing = {
+            width = clay.SizingFixed(1),
+            height = clay.SizingFixed(f32(FONT_SPECS[theme.typography.body].size)),
+          },
+        },
+        backgroundColor = theme.colors.text,
+      }) {}
+
+      if editor.cursor < buffer.length {
+        ui_text_dynamic(value[editor.cursor:], theme.typography.body, foreground)
+      }     
+    }else if buffer.length == 0 {
+      ui_text_dynamic(placeholder, theme.typography.body, theme.colors.text_muted)
+    } else {
+      ui_text_dynamic(value, theme.typography.body, foreground)
+    }
+  }
 }

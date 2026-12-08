@@ -2,6 +2,7 @@ package main
 
 import "core:fmt"
 import "core:math"
+import "core:unicode/utf8"
 import sdl "vendor:sdl3"
 import ttf "vendor:sdl3/ttf"
 import clay "libs:clay"
@@ -208,4 +209,106 @@ ui_text_dynamic :: proc(
 ui_text :: proc {
 	ui_text_static,
 	ui_text_dynamic,
+}
+
+Text_Buffer :: struct($N: int) {
+  length: int,
+  data: [N]u8,
+}
+
+Text_Editor :: struct {
+  buffer: []u8,
+  length: ^int,
+  cursor: int,
+}
+
+text_input_value :: proc(buffer: ^Text_Buffer($N)) -> string {
+  return string(buffer.data[:buffer.length])
+}
+
+text_input_insert :: proc(editor: ^Text_Editor, value: string) -> bool {
+  if editor.length == nil do return false
+  if len(value) == 0 do return false
+  if !utf8.valid_string(value) do return false
+
+  length := editor.length^
+  if len(value) > len(editor.buffer) - length do return false
+
+  for character in value {
+    if character < 32 || character == 127 ||
+      character == 0x85 || character == 0x2028 ||
+      character == 0x2029 {
+        return false
+    }
+  }
+
+  for i := length; i > editor.cursor; i -= 1 {
+    editor.buffer[i - 1 + len(value)] = editor.buffer[i - 1]
+  }
+
+  copy(editor.buffer[editor.cursor:editor.cursor + len(value)], transmute([]u8)value)
+
+  editor.cursor += len(value)
+  editor.length^ += len(value)
+
+  return true
+}
+
+text_input_key :: proc(editor: ^Text_Editor, event: Key_Event) -> bool {
+  if editor.length == nil do return false
+  if !event.pressed do return false
+  if event.modifiers != {} do return false
+
+  length := editor.length^
+  value := string(editor.buffer[:length])
+
+  switch event.key {
+  case KEY_HOME:
+    editor.cursor = 0
+
+  case KEY_END:
+    editor.cursor = length
+
+  case KEY_LEFT:
+    if editor.cursor > 0 {
+      _, width := utf8.decode_last_rune_in_string(value[:editor.cursor])
+      editor.cursor -= width
+    }
+
+  case KEY_RIGHT:
+    if editor.cursor < length {
+      _, width := utf8.decode_rune_in_string(value[editor.cursor:])
+      editor.cursor += width
+    }
+
+  case KEY_BACKSPACE:
+    if editor.cursor > 0 {
+      _, width := utf8.decode_last_rune_in_string(value[:editor.cursor])
+
+      for i in editor.cursor..<length {
+        editor.buffer[i - width] = editor.buffer[i]
+      }
+
+      editor.length^ -= width
+      editor.cursor -= width
+    }
+
+  case KEY_DELETE:
+    if editor.cursor < length {
+      _, width := utf8.decode_rune_in_string(value[editor.cursor:])
+      
+      for i in editor.cursor + width..<length {
+        editor.buffer[i - width] = editor.buffer[i]
+      }
+
+      editor.length^ -= width
+    }
+
+  case KEY_SPACE, KEY_RETURN:
+
+  case:
+    return false
+  }
+
+  return true
 }

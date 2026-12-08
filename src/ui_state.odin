@@ -4,16 +4,23 @@ import clay "libs:clay"
 
 UI_FOCUS_CAPACITY :: 256
 
+Interactive_Element :: struct {
+  id: clay.ElementId,
+  enter_activates: bool,
+
+  text_buffer: []u8,
+  text_length: ^int,
+}
+
 UI_State :: struct {
 	has_active: bool,
 	has_focus: bool,
-	press_consumed: bool,
-	release_consumed: bool,
 	active_id: u32,
 	focused_id: u32,
   focus_count: int,
   activation_count: int,
-  focusable: [UI_FOCUS_CAPACITY]Focusable_Element,
+  editor: Text_Editor,
+  focusable: [UI_FOCUS_CAPACITY]Interactive_Element,
   activations: [UI_FOCUS_CAPACITY]u32,
 }
 
@@ -26,69 +33,37 @@ UI_Context :: struct {
 Interaction_State :: struct {
 	hovered: bool,
 	focused: bool,
-	pressed: bool,
 	active: bool,
-	released: bool,
 	activated: bool,
 }
 
-Focusable_Element :: struct {
-  id: u32,
-  enter_activates: bool,
-}
-
 begin_ui_frame :: proc(ui_ctx: ^UI_Context) {
-	state := ui_ctx.state
-	input := ui_ctx.input
-	
-	state.press_consumed = false
-	state.release_consumed = false
-	
-  state.focus_count = 0
-
-	if input.mouse_cancelled || !input.window_focused {
-		state.active_id = 0
-		state.has_active = false
-	}
-
-  if !input.window_focused {
-    state.focused_id = 0
-    state.has_focus = false
-    state.activation_count = 0
-  }
+	ui_ctx.state.focus_count = 0
 }
 
 end_ui_frame :: proc(ui_ctx: ^UI_Context) {
 	state := ui_ctx.state
-  input := ui_ctx.input
+  focus_exists := false
+  active_exists := false
 
-	if !ui_ctx.input.mouse_down {
-		state.active_id = 0
-		state.has_active = false
-	}
-
-  if input.mouse_pressed && !state.press_consumed {
-    state.focused_id = 0
-    state.has_focus = false
+  for i in 0..<state.focus_count {
+    id := state.focusable[i].id.id
+    if state.has_focus && id == state.focused_id do focus_exists = true
+    if state.has_active && id == state.active_id do active_exists = true
   }
 
-  if state.has_focus {
-    found := false
+  if !focus_exists {
+    state.has_focus = false
+    state.focused_id = 0
+  }
 
-    for i in 0..<state.focus_count {
-      if state.focusable[i].id == state.focused_id {
-        found = true
-        break
-      }
-    }
-
-    if !found {
-      state.focused_id = 0
-      state.has_focus = false
-    }
+  if !active_exists {
+    state.has_active = false
+    state.active_id = 0
   }
 
   state.activation_count = 0
+  sync_text_editor(state)
 }
 			
 interact :: proc (
@@ -96,79 +71,36 @@ interact :: proc (
 	id: clay.ElementId,
 	disabled: bool = false,
   enter_activates: bool = false,
+  text_buffer: []u8 = nil,
+  text_length: ^int = nil,
 ) -> Interaction_State {
 	state := ui_ctx.state
-	input := ui_ctx.input
 	result: Interaction_State
 	
-	if disabled {
-		if state.has_active && state.active_id == id.id {
-			state.has_active = false
-			state.active_id = 0
-		}
-
-    if state.has_focus && state.focused_id == id.id {
-      state.has_focus = false
-      state.focused_id = 0
-    }
-		
-		return result
-	}
-
+	if disabled do return result
   assert(state.focus_count < len(state.focusable))
 
   state.focusable[state.focus_count] = {
-    id = id.id,
+    id = id,
     enter_activates = enter_activates,
+    text_buffer = text_buffer,
+    text_length = text_length,
   }
 
   state.focus_count += 1
 
-  if !input.window_focused do return result
+  if !ui_ctx.input.window_focused do return result
 	
 	result.hovered = clay.PointerOver(id)
-	
-  if !input.mouse_cancelled {
-    if result.hovered &&
-       input.mouse_pressed &&
-       !state.press_consumed &&
-       !state.has_active {
-
-        state.active_id = id.id
-        state.has_active = true
-        state.press_consumed = true
-
-        state.focused_id = id.id
-        state.has_focus = true
-        
-        result.pressed = true
-    }  
-
-    result.active = state.has_active && state.active_id == id.id
-
-    if result.active &&
-       input.mouse_released &&
-       !state.release_consumed {
-
-         state.release_consumed = true
-         result.released = true
-         result.activated = result.hovered
-         
-         state.has_active = false
-         state.active_id = 0
-         
-         result.active = false
-    }
-  }
+  result.active = state.has_active && state.active_id == id.id
+  result.focused = state.has_focus && state.focused_id == id.id
 
   for i in 0..<state.activation_count {
-      if state.activations[i] == id.id {
-        result.activated = true
-        break
-      }
+    if state.activations[i] == id.id {
+      result.activated = true
+      break
+    }
   }
-
-	result.focused = state.has_focus && state.focused_id == id.id
 
 	return result
 }
@@ -184,7 +116,7 @@ move_focus :: proc(state: ^UI_State, backwards: bool = false) {
 
   if state.has_focus {
     for i in 0..<state.focus_count {
-      if state.focusable[i].id == state.focused_id {
+      if state.focusable[i].id.id == state.focused_id {
         current_index = i
         break
       }
@@ -204,12 +136,23 @@ move_focus :: proc(state: ^UI_State, backwards: bool = false) {
     if next_index == state.focus_count do next_index = 0
   }
 
-  state.focused_id = state.focusable[next_index].id
+  state.focused_id = state.focusable[next_index].id.id
   state.has_focus = true
 }
 
+activate_element :: proc(state: ^UI_State, id: u32) {
+  for i in 0..<state.activation_count {
+    if state.activations[i] == id do return
+  }
+
+  assert(state.activation_count < len(state.activations))
+
+  state.activations[state.activation_count] = id
+  state.activation_count += 1
+}
+
 dispatch_ui_event :: proc(state: ^UI_State, event: Input_Event) {
-  switch data in event {
+  #partial switch data in event {
   case Focus_Event:
     if !data.focused {
       state.has_focus = false
@@ -238,19 +181,65 @@ dispatch_ui_event :: proc(state: ^UI_State, event: Input_Event) {
     for i in 0..<state.focus_count {
       element := &state.focusable[i]
 
-      if element.id != state.focused_id do continue
+      if element.id.id != state.focused_id do continue
       if data.key == KEY_RETURN && !element.enter_activates do return
 
-        for j in 0..<state.activation_count {
-          if state.activations[j] == element.id do return
-        }
-
-      assert(state.activation_count < len(state.activations))
-
-      state.activations[state.activation_count] = element.id
-      state.activation_count += 1
+      activate_element(state, element.id.id)
 
       return
     }
   }
+}
+
+dispatch_pointer_button :: proc (
+  state: ^UI_State,
+  pressed: bool,
+  target_id: u32,
+  has_target: bool,
+) {
+  if pressed {
+    state.has_focus = has_target
+    state.focused_id = target_id if has_target else 0
+
+    state.has_active = has_target
+    state.active_id = target_id if has_target else 0
+
+    return
+  }
+
+  if state.has_active && has_target && state.active_id == target_id {
+    activate_element(state, target_id)
+  }
+
+  state.has_active = false
+  state.active_id = 0
+}
+
+sync_text_editor :: proc(state: ^UI_State) {
+  if !state.has_focus {
+    state.editor = {}
+    return
+  }
+
+  for i in 0..<state.focus_count {
+    element := &state.focusable[i]
+    if element.id.id != state.focused_id do continue
+
+    if element.text_length == nil {
+      state.editor = {}
+      return
+    }
+
+    if state.editor.length == element.text_length do return
+      
+    state.editor = {
+      buffer = element.text_buffer,
+      length = element.text_length,
+      cursor = element.text_length^,
+    }
+
+    return
+  }
+
+  state.editor = {}
 }

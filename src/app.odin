@@ -45,9 +45,6 @@ App :: struct {
 	input: Input_State,
 	ui: UI_State,
 	running: bool,
-
-  events: Event_System,
-
 	platform: Platform_State,
 	text: Text_System,
 	theme: Theme,
@@ -131,9 +128,9 @@ app_init :: proc(app: ^App) -> bool {
 	app.frame.previous = sdl.GetTicksNS()
 	app.frame.target_fps = DEFAULT_FPS
 	init_input(&app.input, platform.window)
-  app.events.state.window_focused = app.input.window_focused
 	app.theme = dark_theme()
 	init_demo(&app.demo)
+
 	app.running = true
 	
 	return true
@@ -144,7 +141,15 @@ app_destroy :: proc(app: ^App) {
 	if platform.text_initialized do destroy_text_system(&app.text)
 	when ODIN_DEBUG { if platform.clay_memory != nil do delete(platform.clay_memory) }
 	if platform.renderer != nil do sdl.DestroyRenderer(platform.renderer)
-	if platform.window != nil do sdl.DestroyWindow(platform.window)
+
+  if platform.window != nil {
+    if sdl.TextInputActive(platform.window) {
+      _ = sdl.StopTextInput(platform.window)
+    }
+
+    sdl.DestroyWindow(platform.window)
+  }
+
 	if platform.sdl_initialized do sdl.Quit()
 }
 
@@ -161,60 +166,101 @@ app_process_events :: proc(app: ^App) {
   event: sdl.Event
 
   for app.running && sdl.PollEvent(&event) {
-    process_input_event(&app.input, &event)
     translated, supported := translate_input_event(&event)
 
     if supported {
-      if !ring_push(&app.events.queue, translated) {
-        app_dispatch_events(app)
-        if !app.running do break
-        
-        if !ring_push(&app.events.queue, translated) {
-          fmt.eprintln("Unable to enqueue input event")
-          app.running = false
-          break
+        app_dispatch_event(app, translated)
+    } else {
+      #partial switch event.type {
+      case .QUIT:
+        execute_command(app, .Request_Quit)
+
+      case .WINDOW_RESIZED:
+        w, h: i32
+
+        if sdl.GetWindowSize(platform.window, &w, &h) {
+          platform.window_width = w
+          platform.window_height = h
+          clay.SetLayoutDimensions({f32(w), f32(h)})
         }
+
+      case .MOUSE_WHEEL:
+        direction: f32 = 1
+        if event.wheel.direction == .FLIPPED { direction = -1 }
+
+        app.input.scroll_x += event.wheel.x * direction
+        app.input.scroll_y += event.wheel.y * direction
       }
     }
-
-    #partial switch event.type {
-    case .QUIT:
-      app_dispatch_events(app)
-      if app.running do execute_command(app, .Request_Quit)
-
-    case .WINDOW_RESIZED:
-      w, h: i32
-
-      if sdl.GetWindowSize(platform.window, &w, &h) {
-        platform.window_width = w
-        platform.window_height = h
-        clay.SetLayoutDimensions({f32(w), f32(h)})
-      }
-    }
+    
+    app_sync_text_input(app)
   }
-
-  app_dispatch_events(app)
 }
 
-app_dispatch_events :: proc(app: ^App) {
-  bindings := SHORTCUT_BINDINGS
+app_dispatch_event :: proc(app: ^App, event: Input_Event) {
+  if !app.running do return
+  input := &app.input
+  ui := &app.ui
 
-  for app.running {
-    event, ok := ring_pop(&app.events.queue)
-    if !ok do break
+  defer sync_text_editor(ui)
 
-    command, found := dispatch_input_event(&app.events.state, event, bindings[:])
+  switch data in event {
+  case Focus_Event:
+    input.window_focused = data.focused
+    if !data.focused do input.mouse_down = false
+    dispatch_ui_event(ui, event)
+
+  case Key_Event:
+    if !input.window_focused do return
+
+    if ui.editor.length != nil {
+      if text_input_key(&ui.editor, data) do return
+    }
+
+    bindings := SHORTCUT_BINDINGS
+
+    command, found := resolve_shortcut(data, bindings[:])
+
     if found {
       execute_command(app, command)
     } else {
-      switch data in event {
-      case Focus_Event:
-        dispatch_ui_event(&app.ui, event)
+      dispatch_ui_event(ui, event)
+    }
 
-      case Key_Event:
-        if app.events.state.window_focused do dispatch_ui_event(&app.ui, event)
+  case Pointer_Motion_Event:
+    input.mouse_x = data.x
+    input.mouse_y = data.y
+
+  case Pointer_Button_Event:
+    input.mouse_x = data.x
+    input.mouse_y = data.y
+
+    if !input.window_focused do return
+    if input.mouse_down == data.pressed do return
+
+    input.mouse_down = data.pressed
+    clay.SetPointerState({data.x, data.y}, input.mouse_down)
+
+    target_id: u32
+    has_target := false
+
+    for i in 0..<ui.focus_count {
+      element := &ui.focusable[i]
+
+      if clay.PointerOver(element.id) {
+        target_id = element.id.id
+        has_target = true
+        break
       }
     }
+
+    dispatch_pointer_button(ui, data.pressed, target_id, has_target)
+
+  case Text_Input_Event:
+    if !input.window_focused do return
+    if ui.editor.length == nil do return
+
+    _ = text_input_insert(&ui.editor, string(data))
   }
 }
 
@@ -238,6 +284,7 @@ app_layout :: proc(app: ^App) -> clay.ClayArray(clay.RenderCommand) {
 	end_ui_frame(&ui_context)
 
   if result.has_command do execute_command(app, result.command)
+  app_sync_text_input(app)
 	
 	return commands
 }
@@ -264,4 +311,26 @@ print_app_layout :: proc() {
 	fmt.println("text:", offset_of(App, text), size_of(Text_System))
 	fmt.println("theme:", offset_of(App, theme), size_of(Theme))
 	fmt.println("demo:", offset_of(App, demo), size_of(Demo_State))
+}
+
+app_sync_text_input :: proc(app: ^App) {
+  window := app.platform.window
+
+  if window == nil do return
+
+  wants_text_input := app.running &&
+                      app.input.window_focused &&
+                      app.ui.editor.length != nil
+
+  if wants_text_input == sdl.TextInputActive(window) do return
+
+  if wants_text_input {
+    if !sdl.StartTextInput(window) {
+      fmt.eprintln("Unable to start text input:", sdl.GetError())
+    }
+  } else {
+    if !sdl.StopTextInput(window) {
+      fmt.eprintln("Unable to stop text input:", sdl.GetError())
+    }
+  }
 }

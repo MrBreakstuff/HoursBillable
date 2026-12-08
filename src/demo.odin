@@ -15,12 +15,15 @@ Demo_State :: struct {
     test_selection: Test_Selection,
     integer_test_value: int,
     test_checkbox_values: [4]bool,
+    project_name: Text_Buffer(128),
+    client_name: Text_Buffer(256),
 }
 
 Demo_Result :: struct {
     command: Command_ID,
     has_command: bool,
 }
+
 init_demo :: proc(demo: ^Demo_State) {
     demo^ = Demo_State {
         test_selection = .Second,
@@ -116,7 +119,12 @@ demo_layout :: proc(demo: ^Demo_State, ui_context: ^UI_Context) -> Demo_Result {
       result.command = .Request_Quit
       result.has_command = true
     }
-			
+
+    ui_text("Project Name", theme.typography.body, theme.colors.text)
+		text_input(clay.ID("ProjectName"), &demo.project_name, "Enter project name", ui_context)
+    ui_text("Client Name", theme.typography.body, theme.colors.text)
+		text_input(clay.ID("ClientName"), &demo.client_name, "Enter client name", ui_context)
+
 		if button(clay.ID("ToggleText"), label, ui_context) {
       result.command = .Toggle_Text
       result.has_command = true

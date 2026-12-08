@@ -2,6 +2,8 @@ package main
 
 main :: proc() {
 	app: App
+  defer app_destroy(&app)
+
 	if !app_init(&app) do return
 	for app.running {
 		app_begin_frame(&app)
