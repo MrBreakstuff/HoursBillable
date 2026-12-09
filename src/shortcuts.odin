@@ -7,17 +7,37 @@ Shortcut_Binding :: struct {
 	allow_repeat: bool,
 }
 
-SHORTCUT_BINDINGS :: [2]Shortcut_Binding {
-	{
-		key = KEY_T,
-		modifiers = {.Ctrl},
-		command = .Toggle_Text,
-	},
-	{
+SHORTCUT_BINDINGS :: [6]Shortcut_Binding {
+  {
 		key = KEY_Q,
 		modifiers = {.Ctrl},
 		command = .Request_Quit,
 	},
+  {
+    key = KEY_1,
+    modifiers = {.Ctrl},
+    command = .Open_Dashboard,
+  },
+  {
+    key = KEY_2,
+    modifiers = {.Ctrl},
+    command = .Open_Clients,
+  },
+  {
+    key = KEY_3,
+    modifiers = {.Ctrl},
+    command = .Open_Contracts,
+  },
+  {
+    key = KEY_4,
+    modifiers = {.Ctrl},
+    command = .Open_Invoices,
+  },
+  {
+    key = KEY_5,
+    modifiers = {.Ctrl},
+    command = .Open_Settings,
+  },
 }
 
 resolve_shortcut :: proc(event: Key_Event, bindings: []Shortcut_Binding) -> (Command_ID, bool) {

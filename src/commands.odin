@@ -3,42 +3,48 @@ package main
 import "core:fmt"
 
 Command_ID :: enum u8 {
-	Toggle_Text,
 	Request_Quit,
+
+  Open_Setup,
+  Open_Dashboard,
+  Open_Clients,
+  Open_Contracts,
+  Open_Invoices,
+  Open_Settings,
 }
 
-Command_Handler :: proc(app: ^App)
+navigate_to :: proc(app: ^App, screen: Screen) {
+  if app.application_ui.screen == screen do return
 
-command_toggle_text :: proc(app: ^App) {
-	app.demo.show_second_text = !app.demo.show_second_text
-}
+  app.ui = {}
 
-command_request_quit :: proc(app: ^App) {
-	app.running = false
-}
-
-Command_Descriptor :: struct {
-	name: string,
-	handler: Command_Handler,
-}
-
-COMMANDS := [Command_ID]Command_Descriptor {
-	.Toggle_Text = {
-		name = "Toggle text box",
-		handler = command_toggle_text,
-	},
-	
-	.Request_Quit = {
-		name = "Request quit",
-		handler = command_request_quit,
-	},
+  app.application_ui.screen = screen
 }
 
 execute_command :: proc(app: ^App, command: Command_ID) {
-	descriptor := COMMANDS[command]
+	fmt.println("Command:", command)
 	
-	if descriptor.handler == nil do return
-	fmt.println("Command:", descriptor.name)
-	
-	descriptor.handler(app)
+  switch command {
+  
+  case .Request_Quit:
+    app.running = false
+
+  case .Open_Setup:
+    navigate_to(app, .Setup)
+
+  case .Open_Dashboard:
+    navigate_to(app, .Dashboard)
+
+  case .Open_Clients:
+    navigate_to(app, .Clients)
+
+  case .Open_Contracts:
+    navigate_to(app, .Contracts)
+
+  case .Open_Invoices:
+    navigate_to(app, .Invoices)
+
+  case .Open_Settings:
+    navigate_to(app, .Settings)
+  }
 }

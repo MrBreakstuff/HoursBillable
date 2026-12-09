@@ -2,6 +2,11 @@ package main
 
 Key :: distinct u32
 
+KEY_1         :: Key(0x31)
+KEY_2         :: Key(0x32)
+KEY_3         :: Key(0x33)
+KEY_4         :: Key(0x34)
+KEY_5         :: Key(0x35)
 KEY_Q         :: Key(0x71)
 KEY_T         :: Key(0x74)
 KEY_TAB       :: Key(0x09)

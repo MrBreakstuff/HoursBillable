@@ -7,7 +7,7 @@ test_shortcut_matching :: proc(t: ^testing.T) {
   bindings := SHORTCUT_BINDINGS
 
   event := Key_Event {
-    key = KEY_T,
+    key = KEY_1,
     modifiers = {.Ctrl},
     pressed = true,
   }
@@ -15,7 +15,7 @@ test_shortcut_matching :: proc(t: ^testing.T) {
   command, found := resolve_shortcut(event, bindings[:])
 
   testing.expect(t, found)
-  testing.expect(t, command == .Toggle_Text)
+  testing.expect(t, command == .Open_Dashboard)
 
   event.modifiers = {.Ctrl, .Shift}
 
@@ -28,7 +28,7 @@ test_shortcut_matching :: proc(t: ^testing.T) {
 test_shortcut_repeat :: proc(t: ^testing.T) {
     bindings := SHORTCUT_BINDINGS
     event := Key_Event {
-      key = KEY_T,
+      key = KEY_1,
       modifiers = {.Ctrl},
       pressed = true,
       repeated = true,
@@ -55,6 +55,49 @@ test_shortcut_release :: proc(t: ^testing.T) {
 }
 
 @(test)
+test_navigation_command :: proc(t: ^testing.T) {
+  app: App
+  app.running = true
+
+  testing.expect(t, app.application_ui.screen == .Setup)
+
+  execute_command(&app, .Open_Clients)
+
+  testing.expect(t, app.application_ui.screen == .Clients)
+  testing.expect(t, app.running)
+}
+
+@(test)
+test_navigation_clears_editor :: proc(t: ^testing.T) {
+  app: App
+  app.running = true
+  buffer: Text_Buffer(32)
+
+  app.ui.focusable[0] = {
+      id = {id = 10},
+      text_buffer = buffer.data[:],
+      text_length = &buffer.length,
+  }
+
+  app.ui.focus_count = 1
+  app.ui.has_focus = true
+  app.ui.focused_id = 10
+
+  sync_text_editor(&app.ui)
+
+  testing.expect(t, text_input_insert(&app.ui.editor, "Example"))
+
+  execute_command(&app, .Open_Clients)
+
+  testing.expect(t, !app.ui.has_focus)
+  testing.expect(t, !app.ui.has_active)
+  testing.expect(t, app.ui.focus_count == 0)
+  testing.expect(t, app.ui.editor.length == nil)
+
+  testing.expect(t, text_input_value(&buffer) == "Example")
+}
+
+@(test)
 test_focus_event_ordering :: proc(t: ^testing.T) {
   app: App
   app.running = true
@@ -62,7 +105,7 @@ test_focus_event_ordering :: proc(t: ^testing.T) {
   
   events := [5]Input_Event {
     Key_Event {
-      key = KEY_T,
+      key = KEY_1,
       modifiers = {.Ctrl},
       pressed = true,
     },
@@ -70,7 +113,7 @@ test_focus_event_ordering :: proc(t: ^testing.T) {
       focused = false,
     },
     Key_Event {
-      key = KEY_T,
+      key = KEY_2,
       modifiers = {.Ctrl},
       pressed = true,
     },
@@ -78,7 +121,7 @@ test_focus_event_ordering :: proc(t: ^testing.T) {
       focused = true,
     },
     Key_Event {
-      key = KEY_T,
+      key = KEY_3,
       modifiers = {.Ctrl},
       pressed = true,
     },
@@ -88,7 +131,7 @@ test_focus_event_ordering :: proc(t: ^testing.T) {
     app_dispatch_event(&app, event)
   }
 
-  testing.expect(t, !app.demo.show_second_text)
+  testing.expect(t, app.application_ui.screen == .Contracts)
   testing.expect(t, app.input.window_focused)
 }
 
@@ -99,20 +142,24 @@ test_shortcut_focus_gating :: proc(t: ^testing.T) {
   app.input.window_focused = true
 
   event := Key_Event {
-    key = KEY_T,
+    key = KEY_2,
     modifiers = {.Ctrl},
     pressed = true,
   }
 
   app_dispatch_event(&app, event)
 
-  testing.expect(t, app.demo.show_second_text)
+  testing.expect(t, app.application_ui.screen == .Clients)
 
   app_dispatch_event(&app, Focus_Event {focused = false})
 
-  app_dispatch_event(&app, event)
+  app_dispatch_event(&app, Key_Event {
+    key = KEY_3,
+    modifiers = {.Ctrl},
+    pressed = true,
+  })
 
-  testing.expect(t, app.demo.show_second_text)
+  testing.expect(t, app.application_ui.screen == .Clients)
   testing.expect(t, !app.input.window_focused)
 }
 

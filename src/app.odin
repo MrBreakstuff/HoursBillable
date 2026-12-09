@@ -48,7 +48,13 @@ App :: struct {
 	platform: Platform_State,
 	text: Text_System,
 	theme: Theme,
-	demo: Demo_State,
+	application: Application_State,
+  application_ui: Application_UI,
+}
+
+App_Result :: struct {
+  command: Command_ID,
+  has_command: bool,
 }
 
 error_handler :: proc "c" (errorData: clay.ErrorData) {
@@ -129,7 +135,6 @@ app_init :: proc(app: ^App) -> bool {
 	app.frame.target_fps = DEFAULT_FPS
 	init_input(&app.input, platform.window)
 	app.theme = dark_theme()
-	init_demo(&app.demo)
 
 	app.running = true
 	
@@ -279,7 +284,9 @@ app_layout :: proc(app: ^App) -> clay.ClayArray(clay.RenderCommand) {
 
 	begin_ui_frame(&ui_context)
 	clay.BeginLayout()
-	result := demo_layout(&app.demo, &ui_context)
+
+	result := main_layout(&app.application, &app.application_ui, &ui_context)
+
 	commands := clay.EndLayout(app.frame.delta_time)
 	end_ui_frame(&ui_context)
 
@@ -310,7 +317,8 @@ print_app_layout :: proc() {
 	fmt.println("platform:", offset_of(App, platform), size_of(Platform_State))
 	fmt.println("text:", offset_of(App, text), size_of(Text_System))
 	fmt.println("theme:", offset_of(App, theme), size_of(Theme))
-	fmt.println("demo:", offset_of(App, demo), size_of(Demo_State))
+  fmt.println("application_state:", offset_of(App, application), size_of(Application_State))
+  fmt.println("application_ui:", offset_of(App, application_ui), size_of(Application_UI))
 }
 
 app_sync_text_input :: proc(app: ^App) {
@@ -333,4 +341,103 @@ app_sync_text_input :: proc(app: ^App) {
       fmt.eprintln("Unable to stop text input:", sdl.GetError())
     }
   }
+}
+
+main_layout :: proc(
+  app: ^Application_State,
+  navigation: ^Application_UI,
+  ui_context: ^UI_Context,
+) -> App_Result {
+  result: App_Result
+  theme := ui_context.theme
+
+  if clay.UI(clay.ID("ApplicationRoot"))({
+    layout = {
+      sizing = {
+        width = clay.SizingGrow(),
+        height = clay.SizingGrow(),
+      },
+      layoutDirection = .LeftToRight,
+      padding = clay.PaddingAll(theme.spacing.md),
+      childGap = theme.spacing.md,
+    },
+    backgroundColor = theme.colors.surface,
+  }) {
+    // Sidebar
+    if clay.UI(clay.ID("Navigation")) ({
+      layout = {
+        sizing = {
+          width = clay.SizingFixed(200),
+          height = clay.SizingGrow({}),
+        },
+        layoutDirection = .TopToBottom,
+        padding = clay.PaddingAll(theme.spacing.sm),
+        childGap = theme.spacing.sm,
+      },
+      backgroundColor = theme.colors.surface,
+      cornerRadius = clay.CornerRadiusAll(theme.dimensions.corner_radius),
+    }) {
+      ui_text("Hours Billable", .Heading, theme.colors.text)
+
+      if button(clay.ID("NavDashboard"), "Dashboard", ui_context) {
+        result = {.Open_Dashboard, true}
+      }
+
+      if button(clay.ID("NavClients"), "Clients", ui_context) {
+        result = {.Open_Clients, true}
+      }
+
+      if button(clay.ID("NavContracts"), "Contracts", ui_context) {
+        result = {.Open_Contracts, true}
+      }
+
+      if button(clay.ID("NavInvoices"), "Invoices", ui_context) {
+        result = {.Open_Invoices, true}
+      }
+
+      if button(clay.ID("NavSettings"), "Invoices", ui_context){
+        result = {.Open_Settings, true}
+      }
+
+      if button(clay.ID("NavExit"), "Exit", ui_context) {
+        result = {.Request_Quit, true}
+      }
+    }
+
+    if clay.UI(clay.ID("ApplicationContent")) ({
+      layout = {
+        sizing = {
+          width = clay.SizingGrow({}),
+          height = clay.SizingGrow({}),
+        },
+        layoutDirection = .TopToBottom,
+        padding = clay.PaddingAll(theme.spacing.md),
+        childGap = theme.spacing.md,
+      },
+      backgroundColor = theme.colors.surface,
+      cornerRadius = clay.CornerRadiusAll(theme.dimensions.corner_radius),
+    }) {
+      switch navigation.screen {
+      case .Setup:
+        ui_text("Business Setup", .Heading)
+      
+      case .Dashboard:
+        ui_text("Dashboard", .Heading)
+
+      case .Clients:
+        ui_text("Clients", .Heading)
+
+      case .Contracts:
+        ui_text("Contracts", .Heading)
+
+      case .Invoices:
+        ui_text("Invoices", .Heading)
+
+      case .Settings:
+        ui_text("Settings", .Heading)
+      }
+    }
+  }
+
+  return result
 }
